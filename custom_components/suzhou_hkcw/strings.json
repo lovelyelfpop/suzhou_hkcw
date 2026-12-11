@@ -1,0 +1,60 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "连接苏州清源华衍水务",
+        "description": "输入网上营业厅网址中的 openid，也可以直接粘贴完整网址。",
+        "data": {
+          "openid": "openid 或网上营业厅网址"
+        }
+      },
+      "reauth_confirm": {
+        "title": "更新水务登录凭据",
+        "description": "为 {account} 输入新的 openid，或直接粘贴完整网址。",
+        "data": {
+          "openid": "openid 或网上营业厅网址"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接苏州清源华衍水务服务器",
+      "invalid_auth": "openid 无效或已失效",
+      "invalid_openid": "请输入有效的 openid 或完整网址",
+      "no_accounts": "该 openid 尚未绑定任何户号",
+      "unknown": "发生未知错误"
+    },
+    "abort": {
+      "reauth_entry_not_found": "找不到需要重新登录的集成",
+      "reauth_successful": "凭据更新成功",
+      "already_configured": "该 openid 已配置"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "current_stage": {
+        "name": "当前用水阶梯"
+      },
+      "annual_total": {
+        "name": "今年总用水量"
+      },
+      "annual_first": {
+        "name": "今年第一阶段用水量"
+      },
+      "annual_second": {
+        "name": "今年第二阶段用水量"
+      },
+      "annual_third": {
+        "name": "今年第三阶段用水量"
+      },
+      "history": {
+        "name": "历史账单"
+      },
+      "last_period_usage": {
+        "name": "上期用水量"
+      },
+      "last_period_bill": {
+        "name": "上期账单金额"
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Suzhou HKCW",
+        "description": "Enter the openid from the customer portal URL, or paste the complete URL.",
+        "data": {
+          "openid": "openid or customer portal URL"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Update Suzhou HKCW credentials",
+        "description": "Enter a new openid for {account}, or paste the complete URL.",
+        "data": {
+          "openid": "openid or customer portal URL"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to connect to the Suzhou HKCW server",
+      "invalid_auth": "The openid is invalid or expired",
+      "invalid_openid": "Enter a valid openid or complete URL",
+      "no_accounts": "No household accounts are bound to this openid",
+      "unknown": "An unknown error occurred"
+    },
+    "abort": {
+      "reauth_entry_not_found": "The integration requiring reauthentication was not found",
+      "reauth_successful": "Credentials updated successfully",
+      "already_configured": "This openid is already configured"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "current_stage": {
+        "name": "Current water tier"
+      },
+      "annual_total": {
+        "name": "Current year total water usage"
+      },
+      "annual_first": {
+        "name": "Current year first tier water usage"
+      },
+      "annual_second": {
+        "name": "Current year second tier water usage"
+      },
+      "annual_third": {
+        "name": "Current year third tier water usage"
+      },
+      "history": {
+        "name": "Billing history"
+      },
+      "last_period_usage": {
+        "name": "Previous period water usage"
+      },
+      "last_period_bill": {
+        "name": "Previous period bill amount"
+      }
+    }
+  }
+}

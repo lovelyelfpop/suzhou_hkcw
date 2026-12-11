@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">苏州清源华衍水务</title>
+  <defs>
+    <linearGradient id="water" x1="184" y1="337" x2="344" y2="221" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8ce8d7"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+
+  <path
+    d="M256 58C234 103 132 207 132 300C132 374 188 434 256 434C324 434 380 374 380 300C380 207 278 103 256 58Z"
+    fill="#ffffff"
+    fill-opacity="0.08"
+    stroke="#ffffff"
+    stroke-width="28"
+    stroke-linejoin="round"
+  />
+
+  <rect x="177" y="322" width="72" height="30" rx="15" fill="url(#water)" opacity="0.56"/>
+  <rect x="227" y="268" width="76" height="30" rx="15" fill="url(#water)" opacity="0.78"/>
+  <rect x="279" y="214" width="58" height="30" rx="15" fill="url(#water)"/>
+</svg>

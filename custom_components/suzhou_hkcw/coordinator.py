@@ -1,0 +1,144 @@
+"""Data coordinator for the Suzhou HKCW integration."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Mapping
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.update_coordinator import (
+    ConfigEntryAuthFailed,
+    DataUpdateCoordinator,
+    UpdateFailed,
+)
+from homeassistant.util import dt as dt_util
+
+from .api import HKCWApiClient, HKCWAuthError, HKCWError
+from .const import DOMAIN, HISTORY_MONTHS, SCAN_INTERVAL
+from .models import (
+    AccountInfo,
+    AccountSnapshot,
+    AnnualUsage,
+    build_usage_periods,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class HKCWDataUpdateCoordinator(DataUpdateCoordinator[dict[str, AccountSnapshot]]):
+    """Fetch all account data in one coordinated polling cycle."""
+
+    config_entry: ConfigEntry
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        client: HKCWApiClient,
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=DOMAIN,
+            update_interval=SCAN_INTERVAL,
+            config_entry=entry,
+        )
+        self._client = client
+
+    async def _async_update_data(self) -> dict[str, AccountSnapshot]:
+        """Fetch account metadata, annual usage, bills, and meter readings."""
+        try:
+            accounts = await self._client.async_get_accounts()
+        except HKCWAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except HKCWError as err:
+            raise UpdateFailed(f"Unable to fetch water accounts: {err}") from err
+
+        if not accounts:
+            raise UpdateFailed("No water accounts are bound to this openid")
+
+        begin_month, end_month = _history_window(dt_util.now().date())
+        try:
+            snapshots = await asyncio.gather(
+                *(
+                    self._async_fetch_account(account, begin_month, end_month)
+                    for account in accounts
+                )
+            )
+        except HKCWAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except HKCWError as err:
+            raise UpdateFailed(f"Unable to update water account data: {err}") from err
+
+        data = {snapshot.account.key: snapshot for snapshot in snapshots}
+        if self.data is not None and set(self.data) != set(data):
+            _LOGGER.info("The set of bound water accounts changed; reloading integration")
+            self.hass.async_create_task(
+                self.hass.config_entries.async_reload(self.config_entry.entry_id)
+            )
+        return data
+
+    async def _async_fetch_account(
+        self,
+        account: AccountInfo,
+        begin_month: str,
+        end_month: str,
+    ) -> AccountSnapshot:
+        annual_raw, meters, bills = await asyncio.gather(
+            self._client.async_get_annual_usage(account.account_no),
+            self._client.async_get_meters(account.account_id),
+            self._client.async_get_bills(account.account_no, begin_month, end_month),
+        )
+
+        if not meters:
+            meters = list(dict.fromkeys(bill.meter_no for bill in bills if bill.meter_no))
+
+        reading_lists = await asyncio.gather(
+            *(
+                self._client.async_get_meter_readings(
+                    account.account_id,
+                    meter_no,
+                    begin_month,
+                    end_month,
+                )
+                for meter_no in meters
+            )
+        )
+        readings = [reading for group in reading_lists for reading in group]
+        periods = build_usage_periods(bills, readings, limit=HISTORY_MONTHS)
+        annual = _parse_annual_usage(annual_raw)
+        return AccountSnapshot(account=account, annual=annual, periods=periods)
+
+
+def _history_window(today: date) -> tuple[str, str]:
+    """Return a one-year, month-granularity query window accepted by the portal."""
+    begin = date(today.year - 1, today.month, 1)
+    end = date(today.year, today.month, 1)
+    return begin.strftime("%Y-%m"), end.strftime("%Y-%m")
+
+
+def _parse_annual_usage(raw: Mapping[str, Any]) -> AnnualUsage:
+    first = _decimal(raw.get("firstStep")) or Decimal(0)
+    second = _decimal(raw.get("secondStep")) or Decimal(0)
+    third = _decimal(raw.get("thirdStep")) or Decimal(0)
+    total = _decimal(raw.get("totalUsage")) or first + second + third
+    return AnnualUsage(
+        total=total,
+        first=first,
+        second=second,
+        third=third,
+    )
+
+
+def _decimal(value: Any) -> Decimal | None:
+    if value in (None, ""):
+        return None
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return None

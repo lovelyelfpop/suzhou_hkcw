@@ -1,0 +1,11 @@
+{
+  "domain": "suzhou_hkcw",
+  "name": "苏州清源华衍水务",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://qyhy.heisino.com",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "quality_scale": "custom",
+  "version": "0.1.0"
+}
