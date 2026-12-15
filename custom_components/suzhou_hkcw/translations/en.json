@@ -49,6 +49,15 @@
       "history": {
         "name": "Billing history"
       },
+      "recent_year_usage": {
+        "name": "Recent year total water usage"
+      },
+      "recent_year_cost": {
+        "name": "Recent year total water cost"
+      },
+      "current_year_cost": {
+        "name": "Current year total water cost"
+      },
       "last_period_usage": {
         "name": "Previous period water usage"
       },

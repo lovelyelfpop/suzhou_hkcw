@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import HKCWDataUpdateCoordinator
@@ -78,6 +79,31 @@ SENSORS: tuple[HKCWSensorEntityDescription, ...] = (
         key="history",
         translation_key="history",
         icon="mdi:history",
+    ),
+    HKCWSensorEntityDescription(
+        key="recent_year_usage",
+        translation_key="recent_year_usage",
+        icon="mdi:water-sync",
+        device_class=SensorDeviceClass.WATER,
+        native_unit_of_measurement=UnitOfVolume.CUBIC_METERS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+    ),
+    HKCWSensorEntityDescription(
+        key="recent_year_cost",
+        translation_key="recent_year_cost",
+        icon="mdi:receipt-text-clock-outline",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="CNY",
+        suggested_display_precision=2,
+    ),
+    HKCWSensorEntityDescription(
+        key="current_year_cost",
+        translation_key="current_year_cost",
+        icon="mdi:cash-multiple",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="CNY",
+        suggested_display_precision=2,
     ),
     HKCWSensorEntityDescription(
         key="last_period_usage",
@@ -168,6 +194,12 @@ class HKCWAccountSensor(CoordinatorEntity[HKCWDataUpdateCoordinator], SensorEnti
             return float(snapshot.annual.third)
         if key == "history":
             return snapshot.history_text
+        if key == "recent_year_usage":
+            return float(snapshot.recent_year_total_usage)
+        if key == "recent_year_cost":
+            return float(snapshot.recent_year_total_cost)
+        if key == "current_year_cost":
+            return float(snapshot.total_cost_for_year(dt_util.now().year))
 
         last_period = snapshot.last_period
         if last_period is None:
@@ -192,8 +224,12 @@ class HKCWAccountSensor(CoordinatorEntity[HKCWDataUpdateCoordinator], SensorEnti
                 "年度累计用水量": float(snapshot.annual.total),
             }
         if key == "history":
+            archived_periods = snapshot.history_periods
             return {
                 "账期数": len(snapshot.periods),
+                "历史归档账期数": len(archived_periods),
+                "最新归档账期": (archived_periods[0].month if archived_periods else None),
+                "最早归档账期": (archived_periods[-1].month if archived_periods else None),
                 "各期明细": [
                     {
                         "month": period.month,
@@ -203,8 +239,28 @@ class HKCWAccountSensor(CoordinatorEntity[HKCWDataUpdateCoordinator], SensorEnti
                             float(period.unit_price) if period.unit_price is not None else None
                         ),
                     }
-                    for period in snapshot.periods
+                    for period in archived_periods
                 ],
+            }
+        if key in ("recent_year_usage", "recent_year_cost"):
+            return {
+                "账期数": len(snapshot.periods),
+                "账期": [period.month for period in snapshot.periods],
+                "最近一年总用水量": float(snapshot.recent_year_total_usage),
+                "最近一年总用水费用": float(snapshot.recent_year_total_cost),
+            }
+        if key == "current_year_cost":
+            current_year = dt_util.now().year
+            year_prefix = str(current_year)
+            included_months = [
+                period.month
+                for period in snapshot.periods
+                if len(period.month) >= 4 and period.month[:4] == year_prefix
+            ]
+            return {
+                "年份": current_year,
+                "纳入账期": included_months,
+                "纳入账期数": len(included_months),
             }
         if key in ("last_period_usage", "last_period_bill"):
             last_period = snapshot.last_period

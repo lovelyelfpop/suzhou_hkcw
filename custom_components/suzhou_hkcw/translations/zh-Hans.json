@@ -49,6 +49,15 @@
       "history": {
         "name": "历史账单"
       },
+      "recent_year_usage": {
+        "name": "最近一年总用水量"
+      },
+      "recent_year_cost": {
+        "name": "最近一年总用水费用"
+      },
+      "current_year_cost": {
+        "name": "今年总用水费用"
+      },
       "last_period_usage": {
         "name": "上期用水量"
       },

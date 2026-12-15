@@ -1,0 +1,44 @@
+# 将 include 中的实体替换为实际的历史账单实体 ID。
+type: custom:flex-table-card
+title: 历史水费账单
+entities:
+  include: sensor.YOUR_BILLING_HISTORY
+max_rows: 36
+max_height: 520px
+freeze_row: 1
+sort_by: period-
+selectable: true
+columns:
+  - id: period
+    name: 账期
+    data: 各期明细
+    modify: >-
+      x.month.slice(0, 4) + "-" + x.month.slice(4, 6)
+
+  - id: usage
+    name: 用水量
+    data: 各期明细
+    modify: "Number(x.usage).toFixed(2)"
+    suffix: " m³"
+    align: right
+
+  - id: amount
+    name: 账单金额
+    data: 各期明细
+    modify: "Number(x.amount).toFixed(2)"
+    prefix: "￥"
+    align: right
+
+  - id: unit_price
+    name: 平均单价
+    data: 各期明细
+    modify: >-
+      x.unit_price == null ? "—" : Number(x.unit_price).toFixed(2)
+    suffix: " 元/m³"
+    align: right
+
+css:
+  thead: >-
+    background-color: var(--secondary-background-color);
+  tbody tr:nth-child(even): >-
+    background-color: rgba(46, 157, 111, 0.08);

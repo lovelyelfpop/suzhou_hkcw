@@ -20,7 +20,10 @@
 | 今年第一阶段用水量 | 第一阶梯累计水量，单位 `m³` |
 | 今年第二阶段用水量 | 第二阶梯累计水量，单位 `m³` |
 | 今年第三阶段用水量 | 第三阶梯累计水量，单位 `m³` |
-| 历史账单 | 最近一年最多 6 期的“平均单价 × 水量 = 账单金额”描述 |
+| 历史账单 | 显示最近 6 期的“平均单价 × 水量 = 账单金额”，明细属性包含本地持久化的最近 36 个账期 |
+| 最近一年总用水量 | 最近 6 期账单对应水量之和，单位 `m³` |
+| 最近一年总用水费用 | 最近 6 期账单金额之和，单位 `元` |
+| 今年总用水费用 | 最近 6 期中账期属于今年的账单金额之和，单位 `元` |
 | 上期用水量 | 最近一期账单对应的水量，单位 `m³` |
 | 上期账单金额 | 最近一期账单金额，单位 `元` |
 
@@ -60,6 +63,17 @@ http://svr07.sz-hkcw.com/weixin/#/index?openid=YOUR_OPENID
 
 如果某期没有匹配的水量或账单，该期不会出现在描述中。历史账单实体还提供 `各期明细` 属性，包含账期、水量、金额和平均单价，便于仪表盘或自动化使用。
 
+## 账单持久化
+
+集成使用 Home Assistant 标准 `Store` 将账单归档到 `.storage/suzhou_hkcw.<配置项ID>`，不依赖 Recorder 的保留天数。
+
+- 每次刷新会用最新 6 期数据按“户号 + 账期”合并到本地归档。
+- 同一账期再次出现时，使用供水公司返回的新水量和新金额覆盖旧值。
+- 每个户号最多保留最近 36 个账期；第 37 条及更早记录会从归档中删除。
+- 历史账单实体的 `各期明细` 属性返回最近 36 个归档账期；实体状态仍只显示最近 6 期，所以“最近一年总用水量”和“最近一年总用水费用”的统计口径不变。
+- 文件采用原子写入，并随 Home Assistant 配置备份一起保存。
+- 归档不包含 `openid`；卸载集成或删除对应存储文件会移除本地归档。
+
 ## 注意事项
 
 - 这是社区集成，不是供水公司官方 Home Assistant 集成。
@@ -75,3 +89,11 @@ http://svr07.sz-hkcw.com/weixin/#/index?openid=YOUR_OPENID
 - `brand/icon.png` / `brand/icon@2x.png`：256px / 512px 标准图标
 - `brand/dark_icon.svg`：深色主题矢量源文件
 - `brand/dark_icon.png` / `brand/dark_icon@2x.png`：256px / 512px 深色主题图标
+
+## 仪表盘示例
+
+[examples/apexcharts-card-billing-history.yaml](examples/apexcharts-card-billing-history.yaml) 提供了一张 ApexCharts Card 示例，将历史账单金额显示为柱状图，并在右侧坐标轴叠加对应的用水量。
+
+使用前请将配置中的 `sensor.YOUR_BILLING_HISTORY` 替换为实际的历史账单实体 ID。
+
+[examples/flex-table-card-billing-history.yaml](examples/flex-table-card-billing-history.yaml) 提供了一张 Flex Table Card 示例，将持久化归档展开为账期、用水量、账单金额和平均单价四列，最多显示最近 36 条。

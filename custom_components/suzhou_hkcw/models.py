@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
@@ -93,11 +94,17 @@ class AccountSnapshot:
     account: AccountInfo
     annual: AnnualUsage
     periods: tuple[UsagePeriod, ...]
+    archived_periods: tuple[UsagePeriod, ...] = ()
 
     @property
     def last_period(self) -> UsagePeriod | None:
         """Return the newest paired billing period."""
         return self.periods[0] if self.periods else None
+
+    @property
+    def history_periods(self) -> tuple[UsagePeriod, ...]:
+        """Return the retained locally archived billing history."""
+        return self.archived_periods or self.periods
 
     @property
     def history_text(self) -> str | None:
@@ -107,6 +114,28 @@ class AccountSnapshot:
         lines = [f"最近一年（{len(self.periods)}期）用水概述："]
         lines.extend(_format_period(period) for period in self.periods)
         return "\n".join(lines)
+
+    @property
+    def recent_year_total_usage(self) -> Decimal:
+        """Return total usage across the retained billing periods."""
+        return sum((period.usage for period in self.periods), Decimal(0))
+
+    @property
+    def recent_year_total_cost(self) -> Decimal:
+        """Return total charges across the retained billing periods."""
+        return sum((period.amount for period in self.periods), Decimal(0))
+
+    def total_cost_for_year(self, year: int) -> Decimal:
+        """Return retained-period charges whose billing month is in a year."""
+        year_prefix = str(year)
+        return sum(
+            (
+                period.amount
+                for period in self.periods
+                if len(period.month) >= 4 and period.month[:4] == year_prefix
+            ),
+            Decimal(0),
+        )
 
 
 def build_usage_periods(
@@ -149,6 +178,82 @@ def build_usage_periods(
     )
 
 
+def merge_usage_periods(
+    archived: Iterable[UsagePeriod],
+    current: Iterable[UsagePeriod],
+    *,
+    limit: int | None = None,
+) -> tuple[UsagePeriod, ...]:
+    """Merge newer API data and retain the newest archive periods within limit."""
+    by_month = {period.month: period for period in archived}
+    by_month.update({period.month: period for period in current})
+    periods = sorted(
+        by_month.values(),
+        key=lambda period: period.month,
+        reverse=True,
+    )
+    if limit is not None:
+        periods = periods[: max(limit, 0)]
+    return tuple(periods)
+
+
+def serialize_history(
+    archive: Mapping[str, Iterable[UsagePeriod]],
+) -> dict[str, Any]:
+    """Convert a billing archive to JSON-safe data for Home Assistant Store."""
+    return {
+        "accounts": {
+            account_no: {
+                period.month: {
+                    "usage": format(period.usage, "f"),
+                    "amount": format(period.amount, "f"),
+                }
+                for period in sorted(periods, key=lambda item: item.month, reverse=True)
+            }
+            for account_no, periods in archive.items()
+        }
+    }
+
+
+def deserialize_history(
+    raw: Any,
+    *,
+    limit: int | None = None,
+) -> dict[str, tuple[UsagePeriod, ...]]:
+    """Validate and restore a billing archive, optionally enforcing a limit."""
+    if not isinstance(raw, Mapping) or not isinstance(raw.get("accounts"), Mapping):
+        return {}
+
+    archive: dict[str, tuple[UsagePeriod, ...]] = {}
+    for account_no, raw_periods in raw["accounts"].items():
+        if not isinstance(account_no, str) or not isinstance(raw_periods, Mapping):
+            continue
+        periods: list[UsagePeriod] = []
+        for month, values in raw_periods.items():
+            if (
+                not isinstance(month, str)
+                or len(month) != 6
+                or not month.isdigit()
+                or not isinstance(values, Mapping)
+            ):
+                continue
+            usage = _stored_decimal(values.get("usage"))
+            amount = _stored_decimal(values.get("amount"))
+            if usage is None or amount is None:
+                continue
+            periods.append(UsagePeriod(month=month, usage=usage, amount=amount))
+        ordered_periods = sorted(
+            periods,
+            key=lambda item: item.month,
+            reverse=True,
+        )
+        if limit is not None:
+            ordered_periods = ordered_periods[: max(limit, 0)]
+        if ordered_periods:
+            archive[account_no] = tuple(ordered_periods)
+    return archive
+
+
 def _format_period(period: UsagePeriod) -> str:
     unit_price = period.unit_price
     price_text = "无法计算" if unit_price is None else _short_decimal(unit_price)
@@ -164,3 +269,13 @@ def _short_decimal(value: Decimal, *, places: int | None = None) -> str:
     if value == value.to_integral():
         return str(int(value))
     return format(value.normalize(), "f")
+
+
+def _stored_decimal(value: Any) -> Decimal | None:
+    if value in (None, ""):
+        return None
+    try:
+        result = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    return result if result.is_finite() else None
