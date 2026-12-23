@@ -9,7 +9,13 @@ from typing import Any
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
 from .const import BASE_URL, REQUEST_TIMEOUT
-from .models import AccountInfo, Bill, MeterReading
+from .models import (
+    AccountDue,
+    AccountInfo,
+    Bill,
+    MeterReading,
+    build_due_summary,
+)
 
 
 class HKCWError(Exception):
@@ -138,6 +144,28 @@ class HKCWApiClient:
         return _unique_strings(
             str(item.get("no") or "").strip() for item in raw_meters if isinstance(item, Mapping)
         )
+
+    async def async_get_due_summary(self, account_no: str) -> AccountDue:
+        """Return unpaid bills; business code 22 means no arrears."""
+        try:
+            payload = await self._async_request(
+                "/api/wechat/revenue/loadWaterFee",
+                params={"accountNo": account_no},
+            )
+        except HKCWApiError as err:
+            if str(err.code) == "22":
+                return AccountDue()
+            raise
+
+        obj = payload.get("obj")
+        if obj is None:
+            return AccountDue()
+        if not isinstance(obj, Mapping):
+            raise HKCWApiError("The unpaid bill response is invalid")
+        records = obj.get("payRecordInfoDtoList") or []
+        if not isinstance(records, list):
+            raise HKCWApiError("The unpaid bill list is invalid")
+        return build_due_summary(records)
 
     async def async_get_bills(
         self, account_no: str, begin_month: str, end_month: str

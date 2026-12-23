@@ -12,7 +12,7 @@ from .const import CONF_OPENID
 from .coordinator import HKCWDataUpdateCoordinator
 
 type HKCWConfigEntry = ConfigEntry[HKCWDataUpdateCoordinator]
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HKCWConfigEntry) -> bool:

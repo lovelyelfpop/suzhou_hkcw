@@ -14,14 +14,14 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfVolume
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import HKCWDataUpdateCoordinator
-from .models import AccountInfo, AccountSnapshot
+from .entity import account_device_info
+from .models import AccountDue, AccountInfo, AccountSnapshot
 
 PARALLEL_UPDATES = 0
 
@@ -106,6 +106,22 @@ SENSORS: tuple[HKCWSensorEntityDescription, ...] = (
         suggested_display_precision=2,
     ),
     HKCWSensorEntityDescription(
+        key="due_amount",
+        translation_key="due_amount",
+        icon="mdi:currency-cny",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="CNY",
+        suggested_display_precision=2,
+    ),
+    HKCWSensorEntityDescription(
+        key="current_period_bill",
+        translation_key="current_period_bill",
+        icon="mdi:receipt-text-outline",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="CNY",
+        suggested_display_precision=2,
+    ),
+    HKCWSensorEntityDescription(
         key="last_period_usage",
         translation_key="last_period_usage",
         icon="mdi:water-outline",
@@ -156,14 +172,7 @@ class HKCWAccountSensor(CoordinatorEntity[HKCWDataUpdateCoordinator], SensorEnti
         self.entity_description = description
         self._account_key = account.key
         self._attr_unique_id = f"{DOMAIN}_{entry.entry_id}_{account.key}_{description.key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry.entry_id}:{account.key}")},
-            manufacturer="苏州清源华衍水务",
-            model="网上营业厅户号",
-            name=_device_name(account),
-            serial_number=account.account_no,
-            configuration_url="http://svr07.sz-hkcw.com/weixin/",
-        )
+        self._attr_device_info = account_device_info(account, entry)
 
     @property
     def _snapshot(self) -> AccountSnapshot | None:
@@ -200,6 +209,10 @@ class HKCWAccountSensor(CoordinatorEntity[HKCWDataUpdateCoordinator], SensorEnti
             return float(snapshot.recent_year_total_cost)
         if key == "current_year_cost":
             return float(snapshot.total_cost_for_year(dt_util.now().year))
+        if key == "due_amount":
+            return float(snapshot.due.total_payable)
+        if key == "current_period_bill":
+            return float(snapshot.annual.current_charges)
 
         last_period = snapshot.last_period
         if last_period is None:
@@ -262,6 +275,13 @@ class HKCWAccountSensor(CoordinatorEntity[HKCWDataUpdateCoordinator], SensorEnti
                 "纳入账期": included_months,
                 "纳入账期数": len(included_months),
             }
+        if key == "due_amount":
+            return _due_attributes(snapshot.due)
+        if key == "current_period_bill":
+            return {
+                "当期用水量": float(snapshot.annual.current_usage),
+                "当期水费": float(snapshot.annual.current_charges),
+            }
         if key in ("last_period_usage", "last_period_bill"):
             last_period = snapshot.last_period
             if last_period is None:
@@ -277,7 +297,23 @@ class HKCWAccountSensor(CoordinatorEntity[HKCWDataUpdateCoordinator], SensorEnti
         return None
 
 
-def _device_name(account: AccountInfo) -> str:
-    if account.address:
-        return f"{account.address}（{account.account_no}）"
-    return f"水务户号 {account.account_no}"
+def _due_attributes(due: AccountDue) -> dict[str, Any]:
+    return {
+        "待缴账单数": len(due.bills),
+        "应缴金额合计": float(due.total_payable),
+        "滞纳金合计": float(due.total_late_fee),
+        "待缴账单": [
+            {
+                "账单ID": bill.fee_id,
+                "账期": bill.month,
+                "水表号": bill.meter_no,
+                "水量": float(bill.usage),
+                "抄表金额": float(bill.meter_amount),
+                "上期余额": float(bill.previous_balance),
+                "本期余额": float(bill.current_balance),
+                "滞纳金": float(bill.late_fee),
+                "应缴金额": float(bill.payable),
+            }
+            for bill in due.bills
+        ],
+    }

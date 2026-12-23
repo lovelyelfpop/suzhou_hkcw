@@ -58,11 +58,22 @@
       "current_year_cost": {
         "name": "今年总用水费用"
       },
+      "due_amount": {
+        "name": "应交金额"
+      },
+      "current_period_bill": {
+        "name": "当期水费"
+      },
       "last_period_usage": {
         "name": "上期用水量"
       },
       "last_period_bill": {
         "name": "上期账单金额"
+      }
+    },
+    "binary_sensor": {
+      "has_arrears": {
+        "name": "是否欠费"
       }
     }
   }

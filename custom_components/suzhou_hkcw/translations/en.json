@@ -58,11 +58,22 @@
       "current_year_cost": {
         "name": "Current year total water cost"
       },
+      "due_amount": {
+        "name": "Amount due"
+      },
+      "current_period_bill": {
+        "name": "Current period water bill"
+      },
       "last_period_usage": {
         "name": "Previous period water usage"
       },
       "last_period_bill": {
         "name": "Previous period bill amount"
+      }
+    },
+    "binary_sensor": {
+      "has_arrears": {
+        "name": "Has arrears"
       }
     }
   }

@@ -145,10 +145,11 @@ class HKCWDataUpdateCoordinator(DataUpdateCoordinator[dict[str, AccountSnapshot]
         begin_month: str,
         end_month: str,
     ) -> AccountSnapshot:
-        annual_raw, meters, bills = await asyncio.gather(
+        annual_raw, meters, bills, due = await asyncio.gather(
             self._client.async_get_annual_usage(account.account_no),
             self._client.async_get_meters(account.account_id),
             self._client.async_get_bills(account.account_no, begin_month, end_month),
+            self._client.async_get_due_summary(account.account_no),
         )
 
         if not meters:
@@ -168,7 +169,12 @@ class HKCWDataUpdateCoordinator(DataUpdateCoordinator[dict[str, AccountSnapshot]
         readings = [reading for group in reading_lists for reading in group]
         periods = build_usage_periods(bills, readings, limit=HISTORY_MONTHS)
         annual = _parse_annual_usage(annual_raw)
-        return AccountSnapshot(account=account, annual=annual, periods=periods)
+        return AccountSnapshot(
+            account=account,
+            annual=annual,
+            periods=periods,
+            due=due,
+        )
 
 
 def _history_window(today: date) -> tuple[str, str]:
@@ -183,11 +189,15 @@ def _parse_annual_usage(raw: Mapping[str, Any]) -> AnnualUsage:
     second = _decimal(raw.get("secondStep")) or Decimal(0)
     third = _decimal(raw.get("thirdStep")) or Decimal(0)
     total = _decimal(raw.get("totalUsage")) or first + second + third
+    current_usage = _decimal(raw.get("usage")) or Decimal(0)
+    current_charges = _decimal(raw.get("charges")) or Decimal(0)
     return AnnualUsage(
         total=total,
         first=first,
         second=second,
         third=third,
+        current_usage=current_usage,
+        current_charges=current_charges,
     )
 
 

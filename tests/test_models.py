@@ -20,6 +20,7 @@ AnnualUsage = MODELS.AnnualUsage
 Bill = MODELS.Bill
 MeterReading = MODELS.MeterReading
 build_usage_periods = MODELS.build_usage_periods
+build_due_summary = MODELS.build_due_summary
 deserialize_history = MODELS.deserialize_history
 merge_usage_periods = MODELS.merge_usage_periods
 serialize_history = MODELS.serialize_history
@@ -93,6 +94,52 @@ def test_multiple_meters_are_aggregated() -> None:
     assert period.usage == Decimal(7)
     assert period.amount == Decimal(30)
     assert period.unit_price == Decimal("4.29")
+
+
+def test_due_summary_totals_payable_and_deduplicates_bills() -> None:
+    due = build_due_summary(
+        [
+            {
+                "feeId": "fee-1",
+                "mon": "202610",
+                "meterNo": "M1",
+                "ysl": "24.00",
+                "cbje": "81.84",
+                "scye": "10.00",
+                "bcye": "5.00",
+                "znj": "0.00",
+                "payJe": "81.84",
+            },
+            {
+                "feeId": "fee-2",
+                "mon": "202608",
+                "meterNo": "M1",
+                "ysl": "26.00",
+                "cbje": "88.66",
+                "scye": "6.00",
+                "bcye": "2.00",
+                "znj": "1.34",
+                "payJe": "90.00",
+            },
+            {"feeId": "fee-1", "mon": "202610", "payJe": "81.84"},
+        ]
+    )
+
+    assert len(due.bills) == 2
+    assert due.total_payable == Decimal("171.84")
+    assert due.total_late_fee == Decimal("1.34")
+    assert due.has_arrears is True
+    assert due.bills[0].usage == Decimal("24.00")
+    assert due.bills[0].current_balance == Decimal("5.00")
+
+
+def test_due_summary_without_bills_is_zero() -> None:
+    due = build_due_summary([])
+
+    assert due.bills == ()
+    assert due.total_payable == Decimal(0)
+    assert due.total_late_fee == Decimal(0)
+    assert due.has_arrears is False
 
 
 def test_history_archive_keeps_old_periods_and_updates_same_month() -> None:

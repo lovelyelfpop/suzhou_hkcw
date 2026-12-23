@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
@@ -41,6 +41,8 @@ class AnnualUsage:
     first: Decimal
     second: Decimal
     third: Decimal
+    current_usage: Decimal = Decimal(0)
+    current_charges: Decimal = Decimal(0)
 
     @property
     def stage(self) -> int:
@@ -72,6 +74,43 @@ class MeterReading:
 
 
 @dataclass(frozen=True, slots=True)
+class DueBill:
+    """One unpaid bill returned by the payment endpoint."""
+
+    fee_id: str
+    month: str
+    meter_no: str
+    usage: Decimal
+    meter_amount: Decimal
+    previous_balance: Decimal
+    current_balance: Decimal
+    late_fee: Decimal
+    payable: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class AccountDue:
+    """Current unpaid bills for one account."""
+
+    bills: tuple[DueBill, ...] = ()
+
+    @property
+    def total_payable(self) -> Decimal:
+        """Return the total payable amount used by the payment page."""
+        return sum((bill.payable for bill in self.bills), Decimal(0))
+
+    @property
+    def total_late_fee(self) -> Decimal:
+        """Return total late fees included in the unpaid bills."""
+        return sum((bill.late_fee for bill in self.bills), Decimal(0))
+
+    @property
+    def has_arrears(self) -> bool:
+        """Return whether any payment is due."""
+        return self.total_payable > 0
+
+
+@dataclass(frozen=True, slots=True)
 class UsagePeriod:
     """A bill and water volume paired by billing month."""
 
@@ -95,6 +134,7 @@ class AccountSnapshot:
     annual: AnnualUsage
     periods: tuple[UsagePeriod, ...]
     archived_periods: tuple[UsagePeriod, ...] = ()
+    due: AccountDue = field(default_factory=AccountDue)
 
     @property
     def last_period(self) -> UsagePeriod | None:
@@ -176,6 +216,34 @@ def build_usage_periods(
         )
         for month in common_months[:limit]
     )
+
+
+def build_due_summary(records: Iterable[Any]) -> AccountDue:
+    """Parse unpaid bill records returned by loadWaterFee."""
+    bills: list[DueBill] = []
+    seen_fee_ids: set[str] = set()
+    for raw in records:
+        if not isinstance(raw, Mapping):
+            continue
+        fee_id = str(raw.get("feeId") or "").strip()
+        if fee_id:
+            if fee_id in seen_fee_ids:
+                continue
+            seen_fee_ids.add(fee_id)
+        bills.append(
+            DueBill(
+                fee_id=fee_id,
+                month=str(raw.get("mon") or "").strip(),
+                meter_no=str(raw.get("meterNo") or "").strip(),
+                usage=to_decimal(raw.get("ysl")),
+                meter_amount=to_decimal(raw.get("cbje")),
+                previous_balance=to_decimal(raw.get("scye")),
+                current_balance=to_decimal(raw.get("bcye")),
+                late_fee=to_decimal(raw.get("znj")),
+                payable=to_decimal(raw.get("payJe")),
+            )
+        )
+    return AccountDue(tuple(bills))
 
 
 def merge_usage_periods(
